@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>203ฟาร์ม | ระบบใหม่ (Supabase)</title>
+<meta name="theme-color" content="#e0522a">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff8ef;color:#3b1d0e}
+  .box{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center}
+  .logo{font-size:44px;font-weight:800;color:#e0522a;letter-spacing:.5px}.logo span{color:#f5b400}
+  .tag{background:#6d28d9;color:#fff;border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600}
+  .spin{width:38px;height:38px;border:4px solid #f6d3bf;border-top-color:#e0522a;border-radius:50%;animation:r 1s linear infinite}
+  @keyframes r{to{transform:rotate(360deg)}}
+  .err{max-width:520px;background:#fff;border:2px solid #ef4444;border-radius:14px;padding:16px;text-align:left;line-height:1.7}
+  .err code{display:block;background:#fef2f2;border-radius:8px;padding:8px;margin:8px 0;font-size:13px;word-break:break-all}
+  button{font:inherit;font-size:17px;padding:10px 22px;border:0;border-radius:10px;background:#e0522a;color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="box" id="box"><div class="logo">203<span>ฟาร์ม</span></div><div class="tag">ระบบใหม่ (Supabase)</div><div class="spin"></div><div id="msg">กำลังโหลดระบบ...</div></div>
+<script>
+/* หน้าตัวดึง "ระบบใหม่" — คุยกับเซิร์ฟเวอร์ Supabase (ระบบเดิมยังใช้ index.html เหมือนเดิม) */
+var API = 'https://tidrhnqckefcohkmlbft.supabase.co/functions/v1/api?forceFunctionRegion=ap-southeast-1';
+var CACHE_KEY = 'f203n:uiCache';
+function setMsg(t) { var m = document.getElementById('msg'); if (m) m.textContent = t; }
+function fail(why) {
+  var box = document.getElementById('box');
+  box.innerHTML = '<div class="logo">203<span>ฟาร์ม</span></div><div class="err"><b style="color:#b91c1c">โหลดระบบใหม่ไม่สำเร็จ</b><code></code>ลองแก้: เช็คอินเทอร์เน็ต · เช็คว่า Edge Function ชื่อ api Deploy แล้ว และปิด Verify JWT แล้ว</div><button onclick="location.reload()">ลองใหม่</button>';
+  box.querySelector('code').textContent = String(why);
+}
+function show(html) {
+  var inject = '<script>window.__LOADER_API=' + JSON.stringify(API) + ';<\/script>';
+  html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, function (m) { return m + inject; }) : inject + html;
+  document.open(); document.write(html); document.close();
+}
+(function () {
+  var done = false, slow = setTimeout(function () { if (!done) setMsg('กำลังโหลดระบบ... (เน็ตช้า รอสักครู่)'); }, 6000);
+  fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: '__ui' }) })
+    .then(function (r) { if (!r.ok) throw new Error('เซิร์ฟเวอร์ตอบกลับ ' + r.status); return r.json(); })
+    .then(function (d) {
+      if (!d || !d.ok || !d.res || !d.res.html) throw new Error((d && d.error) || 'ไม่ได้รับหน้าระบบจากเซิร์ฟเวอร์');
+      done = true; clearTimeout(slow);
+      try { localStorage.setItem(CACHE_KEY, d.res.html); } catch (e) { }
+      show(d.res.html);
+    })
+    .catch(function (e) {
+      done = true; clearTimeout(slow);
+      var c = null; try { c = localStorage.getItem(CACHE_KEY); } catch (x) { }
+      if (c) show(c); else fail((e && e.message) || e);
+    });
+})();
+</script>
+</body>
+</html>
