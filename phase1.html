@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>203ฟาร์ม · ตรวจเฟส 1</title>
+<style>
+  :root { --g6:#d9481f; --g1:#fff1eb; --ink:#1f2328; --mut:#6b7280; --line:#e5e7eb; --ok:#16a34a; --bad:#dc2626; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Sarabun","Noto Sans Thai",system-ui,sans-serif; color:var(--ink); background:#fafafa; }
+  header { background:var(--g6); color:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .tag { background:#fff; color:var(--g6); border-radius:999px; padding:2px 10px; font-size:12px; font-weight:600; }
+  main { max-width:1000px; margin:0 auto; padding:12px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  button { font:inherit; border:1px solid var(--g6); background:#fff; color:var(--g6); border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button.pri { background:var(--g6); color:#fff; }
+  .who { font-size:15px; } .who b { color:var(--g6); }
+  .msg { min-height:20px; font-size:14px; } .msg.bad { color:var(--bad); } .msg.ok { color:var(--ok); }
+  .wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; white-space:nowrap; }
+  th { background:var(--g1); font-weight:600; }
+  td.n { text-align:right; } td.hid { color:var(--mut); text-align:center; }
+  img.th { width:36px; height:36px; object-fit:cover; border-radius:6px; display:block; }
+  .note { font-size:12px; color:var(--mut); }
+</style>
+</head>
+<body>
+<header><h1>203ฟาร์ม · ตรวจเฟส 1</h1><span class="tag">PIN + สิทธิ์ · อ่านอย่างเดียว</span></header>
+<main>
+  <div class="card">
+    <div class="row">
+      <label for="pin">รหัส PIN</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" style="width:140px">
+      <button class="pri" id="btnIn">เข้าสู่ระบบ</button>
+      <button id="btnOut">ออก (เป็นพนักงาน)</button>
+      <span class="note" id="ms"></span>
+    </div>
+    <div class="who" id="who" style="margin-top:8px"></div>
+    <div class="msg" id="msg" aria-live="polite" aria-atomic="true"></div>
+    <div class="note">ไม่ใส่รหัส = มองแบบพนักงาน · ใส่รหัสเจ้าของ = ต้องเห็นสต็อกและต้นทุน · ใส่รหัสพนักงาน = ต้องไม่เห็นต้นทุน</div>
+  </div>
+  <div class="card">
+    <div class="wrap"><table>
+      <thead><tr><th>รูป</th><th>สินค้า</th><th>ราคา</th><th>ต้นทุน</th><th>หน้าร้าน</th><th>หลังร้าน</th><th>สถานะหน้าร้าน</th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table></div>
+  </div>
+</main>
+<script>
+const SB_URL = 'https://tidrhnqckefcohkmlbft.supabase.co';
+const SB_KEY = 'sb_publishable_k81DsNAqxJD7BlVEBsjs9Q_Vvxukqk0';
+const $ = id => document.getElementById(id);
+const store = { get(k){ try { return sessionStorage.getItem(k) || ''; } catch(e){ return ''; } }, set(k,v){ try { v ? sessionStorage.setItem(k,v) : sessionStorage.removeItem(k); } catch(e){} } };
+let device = ''; try { device = localStorage.getItem('f203_dev') || ''; if (!device) { device = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('f203_dev', device); } } catch (e) {}
+let token = store.get('f203_tok');
+const fmt = n => n === null || n === undefined ? '' : Number(n).toLocaleString('th-TH', { maximumFractionDigits: 3 });
+const STAT = { OK: 'มีของ', LOW: 'ใกล้หมด', OUT: 'หมด', NEG: 'ติดลบ' };
+
+async function rpc(fn, args) {
+  const r = await fetch(SB_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.message || JSON.stringify(j));
+  return j;
+}
+function msg(t, cls) { $('msg').className = 'msg ' + (cls || ''); $('msg').textContent = t; }
+
+async function load() {
+  const t0 = performance.now();
+  try {
+    const [who, prods] = await Promise.all([rpc('api_whoami', { p_token: token || null }), rpc('api_products', { p_token: token || null })]);
+    $('ms').textContent = 'โหลด ' + Math.round(performance.now() - t0) + ' ms';
+    const roleTh = { OWNER: 'เจ้าของ', SUPERVISOR: 'หัวหน้างาน', STAFF: 'พนักงาน' }[who.role] || who.role;
+    $('who').replaceChildren(document.createTextNode('กำลังใช้งานในฐานะ: '), Object.assign(document.createElement('b'), { textContent: who.name + ' · ' + roleTh }));
+    const tb = $('tb'); tb.replaceChildren();
+    prods.filter(p => p.active !== 'N').forEach(p => {
+      const tr = document.createElement('tr');
+      const tdImg = document.createElement('td');
+      if (p.image) { const im = document.createElement('img'); im.className = 'th'; im.alt = ''; im.loading = 'lazy'; im.src = p.image; tdImg.append(im); }
+      const cell = (v, cls) => { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = v; return td; };
+      const hidden = v => v === null || v === undefined;
+      tr.append(tdImg, cell(p.name), cell(fmt(p.price), 'n'),
+        hidden(p.cost) ? cell('ซ่อน', 'hid') : cell(fmt(p.cost), 'n'),
+        hidden(p.stockFront) ? cell('ซ่อน', 'hid') : cell(fmt(p.stockFront), 'n'),
+        hidden(p.stockBack) ? cell('ซ่อน', 'hid') : cell(fmt(p.stockBack), 'n'),
+        cell(STAT[p.fStat] || p.fStat));
+      tb.append(tr);
+    });
+  } catch (e) { msg('โหลดไม่ได้: ' + e.message, 'bad'); }
+}
+
+$('btnIn').onclick = async () => {
+  const pin = $('pin').value.trim();
+  if (!pin) { msg('ใส่รหัสก่อน', 'bad'); $('pin').focus(); return; }
+  try {
+    const r = await rpc('auth_login', { p_pin: pin, p_device: device });
+    if (r.error) { msg(r.error.replace(/^\w+:\s*/, ''), 'bad'); return; }
+    token = r.token; store.set('f203_tok', token); $('pin').value = '';
+    msg('เข้าสู่ระบบแล้ว', 'ok'); load();
+  } catch (e) { msg('เข้าสู่ระบบไม่ได้: ' + e.message, 'bad'); }
+};
+$('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnIn').click(); });
+$('btnOut').onclick = async () => {
+  if (token) { try { await rpc('auth_logout', { p_token: token }); } catch (e) {} }
+  token = ''; store.set('f203_tok', ''); msg('ออกแล้ว — มองแบบพนักงาน'); load();
+};
+load();
+</script>
+</body>
+</html>
